@@ -1,0 +1,24 @@
+{
+  "name": "Adventistas Mansour",
+  "short_name": "Adv Mansour",
+  "description": "App da Igreja Adventista do Sétimo Dia do bairro Mansour, em Uberlândia: eventos, dízimos e ofertas, Desbravadores e avisos.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./?origem=app",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#003366",
+  "theme_color": "#003366",
+  "categories": ["lifestyle", "education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Eventos", "url": "./#eventos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Dízimos e ofertas", "url": "./#dizimos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Desbravadores", "url": "./#desbravadores", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

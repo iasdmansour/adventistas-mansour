@@ -1,0 +1,13 @@
+Arquivos de terceiros usados pelo app Adventistas Mansour
+
+Firebase JavaScript SDK (firebase-app-compat.js, firebase-auth-compat.js, firebase-firestore-compat.js,
+firebase-messaging-compat.js), versão 10.14.1
+  Copyright Google LLC. Licença Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+  Código-fonte: https://github.com/firebase/firebase-js-sdk
+
+Fontes Noto Sans e Noto Serif (pasta fonts/), obtidas do pacote @fontsource
+  Copyright The Noto Project Authors. Licença SIL Open Font License 1.1 (arquivo fonts/LICENSE-NotoSans.txt).
+
+Símbolo, logotipos e identidade visual da Igreja Adventista do Sétimo Dia
+  Marcas registradas da Associação Geral da Igreja Adventista do Sétimo Dia. Usadas sem alteração do desenho,
+  em uma só cor, conforme o manual de identidade visual da Igreja. Não fazem parte da licença deste projeto.

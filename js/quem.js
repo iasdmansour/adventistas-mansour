@@ -31,8 +31,7 @@
         '<h3 class="sub">Como a igreja se organiza</h3><ol class="levels">' + K.levels.map((l, i) => '<li class="rv" style="--i:' + i + '"><b>' + esc(l.t) + '</b><span>' + esc(l.d) + '</span></li>').join('') + '</ol></section>' +
 
         '<section id="q-simbolos" class="blk"><h2 class="sec">O que o símbolo da igreja diz</h2>' +
-        '<div class="symbol-official rv">' + U.mono('simbolo', 'sym-big') + '<p class="fine">Símbolo oficial da Igreja Adventista do Sétimo Dia, usado sem alterações.</p></div>' +
-        '<p class="lead">O símbolo reúne quatro ideias. Os ícones abaixo são só ilustrações simples para ajudar a entender cada uma, não fazem parte do símbolo oficial.</p>' +
+        '<div class="symbol-official rv">' + U.mono('simbolo', 'sym-big') + '<p class="fine">Símbolo oficial da Igreja Adventista do Sétimo Dia</p></div>' +
         '<div class="syms">' + K.symbols.map(s => '<article class="sym draw-wrap"><svg viewBox="0 0 64 64" aria-hidden="true">' + SYM[s.id] + '</svg><h3>' + esc(s.t) + '</h3><p>' + esc(s.d) + '</p></article>').join('') + '</div></section>' +
 
         '<section id="q-crencas" class="blk"><h2 class="sec">O que cremos</h2><p class="lead">As 28 crenças fundamentais, resumidas. Toque para abrir.</p>' +

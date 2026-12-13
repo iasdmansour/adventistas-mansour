@@ -112,7 +112,6 @@
 
         '<section class="blk"><h2 class="sec">O Voto</h2><div class="voto">' + K.voto.map(v => '<div class="rv"><span class="v-i">' + ic(v.i) + '</span><b>' + esc(v.t) + '</b><p>' + esc(v.d) + '</p></div>').join('') + '</div>' +
         '<h2 class="sec">A Lei</h2><p class="lead">A Lei do Desbravador tem oito compromissos para o dia a dia.</p><ol class="lei">' + K.lei.map((l, i) => '<li class="rv" style="--i:' + i + '"><span>' + (i + 1) + '</span>' + esc(l) + '</li>').join('') + '</ol>' +
-        '<p class="fine">Resumo para o app. O texto oficial do Voto e da Lei está no manual do Desbravador.</p></section>' +
 
         '<section class="blk"><div class="card rv club"><div class="card-h"><h2>Nosso clube</h2>' + (cl.sample ? '<span class="chip ghost">A preencher</span>' : '') + '</div>' +
         '<dl class="dl"><div><dt>Nome</dt><dd>' + esc(cl.name || 'Clube de Desbravadores') + '</dd></div><div><dt>Diretor(a)</dt><dd>' + esc(cl.director || 'A definir') + '</dd></div><div><dt>Reuniões</dt><dd>' + esc(cl.meetings || 'Dia e horário a definir pela diretoria') + '</dd></div></dl>' +

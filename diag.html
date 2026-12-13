@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Teste dos avisos</title>
+<style>
+  body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:18px;background:#0c1b2e;color:#f2f6fa}
+  h1{font-size:20px;margin:0 0 4px}
+  p{margin:0 0 14px;color:#b9c7d6}
+  .r{padding:10px 12px;border-radius:10px;margin:0 0 8px;background:#14283f;word-break:break-word}
+  .r b{display:block}
+  .ok{border-left:5px solid #3fb950}.no{border-left:5px solid #f85149}.sem{border-left:5px solid #8b98a5}
+  button{font:inherit;font-weight:700;padding:12px 16px;border:0;border-radius:10px;background:#f5a623;color:#1b1200;margin:6px 8px 6px 0}
+  #fim{margin-top:14px;font-weight:700}
+</style>
+</head>
+<body>
+<h1>Teste dos avisos</h1>
+<p>Abra esta página no celular, no mesmo endereço do app. Ela só confere o aparelho e tenta registrá-lo para receber avisos.</p>
+<div id="lista"></div>
+<div id="fim"></div>
+<button id="again">Testar de novo</button><button id="copy">Copiar resultado</button>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-firestore-compat.js"></script>
+<script src="vendor/firebase-messaging-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script>
+(function () {
+  var lista = document.getElementById('lista'), fim = document.getElementById('fim'), linhas = [];
+  var esp = function (p, ms, msg) { return Promise.race([p, new Promise(function (_, r) { setTimeout(function () { r(new Error(msg || 'tempo esgotado')); }, ms); })]); };
+  function add(st, titulo, det) {
+    linhas.push((st === true ? '[OK] ' : st === false ? '[ERRO] ' : '[-] ') + titulo + (det ? ': ' + det : ''));
+    var d = document.createElement('div'); d.className = 'r ' + (st === true ? 'ok' : st === false ? 'no' : 'sem');
+    var b = document.createElement('b'); b.textContent = titulo; d.appendChild(b);
+    if (det) d.appendChild(document.createTextNode(det));
+    lista.appendChild(d);
+  }
+  function erro(e) { return ((e && e.code) ? e.code + ' ' : '') + ((e && e.message) || e); }
+
+  async function rodar() {
+    lista.innerHTML = ''; linhas = []; fim.textContent = '';
+    var F = self.IASD_FIREBASE || {}, falhou = [];
+    add(!!F.apiKey, 'Chaves do Firebase no site', F.apiKey ? 'ok' : 'o firebase-config.js está vazio');
+    add(!!F.vapidKey, 'Chave vapidKey no site', F.vapidKey ? 'presente (' + F.vapidKey.length + ' caracteres)' : 'FALTA no firebase-config.js');
+    if (!F.vapidKey) falhou.push('vapidKey');
+
+    /* o que o celular guardou do app (pode ser uma versão antiga) */
+    try {
+      var nomes = (await caches.keys()).filter(function (k) { return k.indexOf('iasd-mansour-') === 0; });
+      if (!nomes.length) add(null, 'App guardado no celular', 'nenhuma cópia (o app ainda não foi instalado/aberto neste navegador)');
+      for (var n of nomes) {
+        var c = await caches.open(n), ks = await c.keys(), cfgReq = ks.find(function (k) { return k.url.indexOf('firebase-config.js') > -1; }), verReq = ks.find(function (k) { return k.url.indexOf('/version.js') > -1; });
+        var cfgTxt = cfgReq ? await (await c.match(cfgReq)).text() : '', verTxt = verReq ? await (await c.match(verReq)).text() : '';
+        var ver = (verTxt.match(/VERSION\s*=\s*'([\d.]+)'/) || [])[1] || '?', temV = /vapidKey\s*:\s*'BE/.test(cfgTxt);
+        add(temV, 'Cópia guardada: ' + n, 'versão do app ' + ver + ' · firebase-config ' + (cfgReq ? (temV ? 'com a vapidKey' : 'SEM a vapidKey (arquivo antigo)') : 'não encontrado'));
+        if (!temV) falhou.push('cópia antiga no celular');
+      }
+      var novo = await esp(fetch('js/version.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }), 8000, 'sem internet');
+      add(null, 'Versão atual no GitHub', (novo.match(/VERSION\s*=\s*'([\d.]+)'/) || [])[1] || '?');
+    } catch (e) { add(null, 'Cópia guardada', erro(e)); }
+
+    var perm = 'Notification' in window ? Notification.permission : 'sem suporte';
+    add(perm === 'granted', 'Permissão de notificações', perm === 'granted' ? 'permitida' : perm === 'denied' ? 'BLOQUEADA (libere nas configurações do site)' : perm);
+    if (perm !== 'granted') falhou.push('permissão');
+    add(null, 'Aberto como app instalado', (matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 'sim' : 'não (aqui é uma aba do navegador; ok para o teste)');
+
+    var reg = null;
+    try {
+      var regs = await navigator.serviceWorker.getRegistrations();
+      reg = regs.find(function (r) { return r.scope.indexOf(location.pathname.replace(/[^/]*$/, '')) === 0; }) || regs[0] || null;
+      add(!!(reg && reg.active), 'Service worker', reg ? (reg.active ? 'ativo (' + reg.scope + ')' : 'registrado mas não ativo') : 'NÃO registrado: abra o app uma vez com internet');
+      if (!(reg && reg.active)) falhou.push('service worker');
+    } catch (e) { add(false, 'Service worker', erro(e)); }
+
+    var user = null;
+    try {
+      if (!(firebase.apps || []).length) firebase.initializeApp(F);
+      user = await esp(new Promise(function (res) { var off = firebase.auth().onAuthStateChanged(function (u) { off(); res(u); }); }), 7000, 'login não respondeu');
+      add(!!user, 'Login neste aparelho', user ? (user.isAnonymous ? 'membro (anônimo)' : 'líder (' + user.email + ')') : 'ninguém entrou: abra o app e escolha "entrar como membro", depois volte aqui');
+      if (!user) falhou.push('sem login');
+    } catch (e) { add(false, 'Login neste aparelho', erro(e)); falhou.push('login'); }
+
+    var token = null;
+    try {
+      add(await firebase.messaging.isSupported(), 'Este navegador recebe avisos', 'sim');
+      token = await firebase.messaging().getToken({ vapidKey: F.vapidKey, serviceWorkerRegistration: reg || undefined });
+      add(!!token, 'Token do aparelho (Google FCM)', token ? 'recebido (' + token.length + ' caracteres)' : 'vazio');
+      if (!token) falhou.push('token');
+    } catch (e) { add(false, 'Token do aparelho (Google FCM)', erro(e)); falhou.push('token'); }
+
+    if (token && user) {
+      try {
+        var h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        var d = { token: token, uid: user.uid, ts: firebase.firestore.FieldValue.serverTimestamp() };
+        if (!user.isAnonymous && user.email) d.email = user.email.toLowerCase();
+        await esp(firebase.firestore().doc('pushTokens/' + h).set(d), 10000, 'o banco não respondeu');
+        add(true, 'Registro no Firestore (pushTokens)', 'gravado: ' + h.slice(0, 10) + '…');
+      } catch (e) { add(false, 'Registro no Firestore (pushTokens)', erro(e)); falhou.push('gravação'); }
+    }
+    fim.textContent = falhou.length ? 'Resultado: falta resolver (' + falhou.join(', ') + '). Mande um print desta tela.' : 'Resultado: tudo certo. Este aparelho já deve estar em pushTokens.';
+    linhas.push(fim.textContent);
+  }
+  document.getElementById('again').onclick = rodar;
+  document.getElementById('copy').onclick = function () { var t = linhas.join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { fim.textContent += ' (copiado)'; }, function () { fim.textContent += ' (não consegui copiar; tire um print)'; }); };
+  rodar();
+})();
+</script>
+</body>
+</html>

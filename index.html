@@ -66,13 +66,48 @@
 <div class="stage">
   <div class="device" id="device">
     <div class="ribbon" id="ribbon" hidden></div>
-    <div class="app" id="app"></div>
+    <div class="app" id="app"><section class="screen welcome boot" data-pre="1"><div class="hero-bg wl-bg" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><i></i><i></i></div><div class="wl-top"></div><div></div></section></div>
     <div class="banners" id="banners" aria-live="polite"></div>
     <div class="layer" id="layer"></div>
     <div class="toasts" id="toasts" aria-live="polite"></div>
   </div>
 </div>
 
+<script>
+/* Abertura sem piscar. A tela de entrada já nasce aqui no HTML (faixas rodando desde o primeiro desenho) e o app,
+   a cada atualização de dados, trocava o conteúdo de #app e as faixas recomeçavam do zero.
+   Agora: (1) se a tela nova é igual à atual, nada é redesenhado; (2) ao passar de "Abrindo..." para a tela de entrada,
+   só o conteúdo muda e as faixas (e a coluna dourada) seguem de onde estavam. Qualquer outra troca de tela é como antes. */
+(function () {
+  var app = document.getElementById('app');
+  var d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML') || Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerHTML');
+  if (!app || !d || !d.set || !d.get) return;
+  var last = null;
+  function bgOf(el) { var c = el && el.children; for (var i = 0; c && i < c.length; i++) if (c[i].classList.contains('wl-bg')) return c[i]; return null; }
+  Object.defineProperty(app, 'innerHTML', {
+    configurable: true,
+    get: function () { return d.get.call(this); },
+    set: function (html) {
+      html = String(html);
+      if (html === last && this.firstElementChild) return;
+      last = html;
+      var old = this.firstElementChild, keep = bgOf(old);
+      if (old && keep && old.classList.contains('welcome')) {
+        var t = document.createElement('template'); t.innerHTML = html;
+        var nw = t.content.firstElementChild, nbg = bgOf(nw);
+        if (nw && nbg && t.content.childElementCount === 1 && nw.classList.contains('welcome')) {
+          Array.prototype.slice.call(old.childNodes).forEach(function (n) { if (n !== keep) old.removeChild(n); });
+          nw.removeChild(nbg);
+          old.className = nw.className; old.removeAttribute('data-pre');
+          while (nw.firstChild) old.appendChild(nw.firstChild);
+          return;
+        }
+      }
+      d.set.call(this, html);
+    }
+  });
+})();
+</script>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>

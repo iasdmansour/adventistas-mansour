@@ -43,6 +43,8 @@
   async function rodar() {
     lista.innerHTML = ''; linhas = []; fim.textContent = '';
     var F = self.IASD_FIREBASE || {}, falhou = [];
+    var ua = navigator.userAgent;
+    add(null, 'Aparelho', /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows (computador)' : /Mac/.test(ua) ? 'Mac' : 'outro');
     add(!!F.apiKey, 'Chaves do Firebase no site', F.apiKey ? 'ok' : 'o firebase-config.js está vazio');
     add(!!F.vapidKey, 'Chave vapidKey no site', F.vapidKey ? 'presente (' + F.vapidKey.length + ' caracteres)' : 'FALTA no firebase-config.js');
     if (!F.vapidKey) falhou.push('vapidKey');
@@ -70,10 +72,11 @@
     var reg = null;
     try {
       var regs = await navigator.serviceWorker.getRegistrations();
-      reg = regs.find(function (r) { return r.scope.indexOf(location.pathname.replace(/[^/]*$/, '')) === 0; }) || regs[0] || null;
-      add(!!(reg && reg.active), 'Service worker', reg ? (reg.active ? 'ativo (' + reg.scope + ')' : 'registrado mas não ativo') : 'NÃO registrado: abra o app uma vez com internet');
-      if (!(reg && reg.active)) falhou.push('service worker');
-    } catch (e) { add(false, 'Service worker', erro(e)); }
+      reg = await esp(navigator.serviceWorker.ready, 8000, 'nenhum service worker controla esta página');
+      var outros = regs.filter(function (r) { return r.scope !== reg.scope; }).map(function (r) { return new URL(r.scope).pathname; });
+      add(!!reg.active, 'Service worker desta página', reg.active ? 'ativo (' + new URL(reg.scope).pathname + ')' + (outros.length ? ' · outros neste mesmo endereço: ' + outros.join(', ') : '') : 'registrado mas não ativo');
+      if (!reg.active) falhou.push('service worker');
+    } catch (e) { reg = null; add(false, 'Service worker desta página', erro(e) + '. Abra o app uma vez, com internet, e volte aqui'); falhou.push('service worker'); }
 
     var user = null;
     try {
@@ -85,8 +88,9 @@
 
     var token = null;
     try {
+      if (!reg) throw new Error('sem service worker certo, não dá para pedir o token');
       add(await firebase.messaging.isSupported(), 'Este navegador recebe avisos', 'sim');
-      token = await firebase.messaging().getToken({ vapidKey: F.vapidKey, serviceWorkerRegistration: reg || undefined });
+      token = await firebase.messaging().getToken({ vapidKey: F.vapidKey, serviceWorkerRegistration: reg });
       add(!!token, 'Token do aparelho (Google FCM)', token ? 'recebido (' + token.length + ' caracteres)' : 'vazio');
       if (!token) falhou.push('token');
     } catch (e) { add(false, 'Token do aparelho (Google FCM)', erro(e)); falhou.push('token'); }

@@ -3,7 +3,7 @@
    2) recebe as notificações (Web Push padrão, mandadas pelo GitHub Actions) e mostra na tela do celular.
    A versão abaixo é trocada pelo script tools/release.py junto com a do index.html. */
 
-const VERSION = '1.0.9';
+const VERSION = '1.0.10';
 const CACHE = 'iasd-mansour-' + VERSION;
 const SCRIPTS = ['firebase-config', 'util', 'version', 'assets', 'data', 'store', 'auth', 'push', 'ui', 'gate', 'welcome', 'inicio', 'eventos', 'dizimos', 'quem', 'dbv', 'painel', 'app', 'pwa'];
 const CORE = [

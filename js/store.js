@@ -66,7 +66,7 @@
     sub('events', db.collection('events').where('start', '>=', U.iso(cut)).orderBy('start'), snap => { st.events = docs(snap); });
     sub('schedule', db.doc('schedule/main'), d => { st.schedule = d.exists && Array.isArray(d.data().items) ? d.data().items : []; });
     sub('club', db.doc('club/main'), d => { st.club = d.exists ? d.data() : {}; });
-    sub('notices', db.collection('notices').orderBy('ts', 'desc').limit(20), snap => {
+    sub('notices', db.collection('notices').orderBy('ts', 'desc').limit(5), snap => {
       st.rawNotifs = snap.docs.map(d => { const x = d.data(); return { id: d.id, title: x.title || '', body: x.body || '', kind: x.kind || 'aviso', aud: 'all', ts: iso(x.ts) || new Date().toISOString() }; });
       markRead();
     });
@@ -194,6 +194,7 @@
   };
   S.updateRequest = (id, patch) => { const p = {}; ['status', 'notes'].forEach(k => { if (patch[k] !== undefined) p[k] = patch[k]; }); db.doc('requests/' + id).update(p).catch(fail); };
   S.removeRequest = id => { db.doc('requests/' + id).delete().catch(fail); };
+  S.removeNotice = id => { db.doc('notices/' + id).delete().catch(fail); };   // as regras só deixam ADM IAM e Comunicador apagarem
 
   /* ---------- Líderes (ADM IAM) ---------- */
   S.addLeader = l => { db.doc('leaders/' + l.email.toLowerCase()).set({ name: l.name, roles: l.roles, active: l.active !== false }).catch(fail); };

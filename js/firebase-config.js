@@ -10,5 +10,5 @@ self.IASD_FIREBASE = {
   storageBucket: 'adventistas-mansour.firebasestorage.app', // o app não usa
   messagingSenderId: '618114322646',
   appId: '1:618114322646:web:da0a7cfa090de8bd9cb977',
-  vapidKey: 'BEiYaHiAETiun3cTcncet8H8lnSWiS06LaeGJ7kLm1DuwE_AvE8IEPopanzHzu9mubpoGk4U7SQ8m_MbZR6FWM4'           // chaves: Firebase > Configurações do projeto > Cloud Messaging > Certificados push da Web (chave pública)
+  vapidKey: 'BNVqGSnewLTVKk3eZY5_KHi-y-lL42cMfVseVI9-CU_mKbLiBxEaTLIuthYmdd2y9Y31sK4qy5v1-PLc8s-UPwQ'           // chaves: Firebase > Configurações do projeto > Cloud Messaging > Certificados push da Web (chave pública)
 };

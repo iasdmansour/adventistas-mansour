@@ -43,7 +43,7 @@
       ui.fld('Título', '<input name="title" maxlength="60" required placeholder="Ex.: Culto de hoje às 19h30">') +
       ui.fld('Mensagem', '<textarea name="body" rows="3" maxlength="140" required placeholder="Texto curto, até 140 letras."></textarea>') +
       '<p class="form-err" role="alert"></p><button class="btn" type="submit">' + ic('send') + ' Enviar notificação</button></form>' +
-      '<h3 class="sub">Últimos envios</h3>' + (sent.length ? '<ul class="notifs">' + sent.map(n => '<li><span class="n-ic">' + ic(ui.notifIcon(n.kind)) + '</span><span class="n-tx"><b>' + esc(n.title) + '</b><span>' + esc(n.body) + '</span><small>' + esc(U.cap(U.relDay(new Date(n.ts)))) + ', ' + U.time(new Date(n.ts)) + '</small></span></li>').join('') + '</ul>' : '<p class="muted">Nenhum envio ainda.</p>');
+      '<h3 class="sub">Últimos envios</h3>' + (sent.length ? '<ul class="notifs">' + sent.map(n => '<li><span class="n-ic">' + ic(ui.notifIcon(n.kind)) + '</span><span class="n-tx"><b>' + esc(n.title) + '</b><span>' + esc(n.body) + '</span><small>' + esc(U.cap(U.relDay(new Date(n.ts)))) + ', ' + U.time(new Date(n.ts)) + '</small></span><button type="button" class="icon-btn danger" style="margin-left:auto;flex:none" data-act="avisoDel" data-id="' + esc(n.id) + '" aria-label="Apagar este aviso">' + ic('trash') + '</button></li>').join('') + '</ul>' : '<p class="muted">Nenhum envio ainda.</p>');
   }
 
   const schRow = it => '<div class="sch-row"><select name="day" aria-label="Dia">' + DOW.map((d, i) => '<option value="' + i + '"' + (it.day === i ? ' selected' : '') + '>' + d + '</option>').join('') + '</select><input name="time" type="time" required value="' + esc(it.time) + '" aria-label="Hora"><input name="title" maxlength="40" required value="' + esc(it.title) + '" aria-label="Nome" placeholder="Nome"><button type="button" class="icon-btn danger" data-act="schDel" aria-label="Remover horário">' + ic('x') + '</button></div>';
@@ -140,6 +140,10 @@
     const r = S.state.requests.find(x => x.id === el.dataset.id); if (!r) return;
     const s = U.sheet('<h2 class="sh-t">Anotações sobre ' + esc(r.name) + '</h2><textarea id="note" rows="5" maxlength="400" placeholder="Ex.: ligou em 10/12, vem na próxima reunião.">' + esc(r.notes || '') + '</textarea><div class="row end gap mt"><button class="btn ghost" data-close>Cancelar</button><button class="btn" id="note-ok">' + ic('check') + ' Salvar</button></div>', { label: 'Anotações' });
     s.$('#note-ok').onclick = () => { S.updateRequest(r.id, { notes: s.$('#note').value.trim() }); s.close(); U.toast('Anotação salva.', 'ok'); };
+  };
+  A.avisoDel = async el => {
+    const n = S.state.notifs.find(x => x.id === el.dataset.id); if (!n) return;
+    if (await U.confirm('Apagar este aviso?', '"' + n.title + '" some da lista de notificações de todo mundo. Quem já recebeu no celular continua vendo a notificação que chegou.', 'Apagar', true)) { S.removeNotice(n.id); U.toast('Aviso apagado.'); }
   };
   A.reqDel = async el => {
     const r = S.state.requests.find(x => x.id === el.dataset.id); if (!r) return;

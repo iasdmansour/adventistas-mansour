@@ -1,7 +1,9 @@
 /* Envio de avisos do app Adventistas Mansour, no GitHub Actions (grátis em repositório público).
  *
- * Para que serve: mandar as notificações (FCM, do próprio Firebase) usando a chave secreta da conta de serviço,
- * que NUNCA pode ficar dentro do app. Esta chave fica só no "Secret" do GitHub (SERVICE_ACCOUNT_JSON).
+ * Para que serve: mandar as notificações pelo Web Push padrão dos navegadores (RFC 8030, 8291 e 8292), sem depender
+ * do registro de aparelhos do Firebase. Duas chaves secretas ficam só nos "Secrets" do GitHub, nunca dentro do app:
+ *   SERVICE_ACCOUNT_JSON  (conta de serviço do Firebase: só para ler e gravar no Firestore)
+ *   VAPID_PRIVATE_KEY     (chave privada VAPID: assina os envios; a pública fica no firebase-config.js como "vapidKey")
  * O app (pelo plano gratuito, sem servidor) deixa "pedidos" no Firestore e este script, a cada ~5 minutos, faz o resto:
  *   1. Fila "outbox": avisos e eventos novos criados pelo ADM IAM / Comunicador. Envia a todos e grava no histórico.
  *   2. Lembretes de eventos (24 h e 1 h antes).
@@ -10,14 +12,16 @@
  *
  * Variáveis (o workflow já passa estas):
  *   SERVICE_ACCOUNT_JSON   (SEGREDO) conteúdo do arquivo da conta de serviço do Firebase
+ *   VAPID_PRIVATE_KEY      (SEGREDO) chave privada VAPID, 43 caracteres (base64url)
+ *   VAPID_SUBJECT          (opcional) contato nos envios, "mailto:..." ou "https://...". Padrão: o site da igreja
  *   FIREBASE_PROJECT_ID    (opcional) o padrão é o project_id que está dentro do arquivo da chave
  *   TIMEZONE               (opcional) padrão America/Sao_Paulo
  *   REQUEST_RETENTION_DAYS (opcional) quanto tempo guardar pedidos dos Desbravadores. Padrão 365
  */
-import { webcrypto as crypto } from 'node:crypto';
+import { webcrypto as crypto, createECDH, createPrivateKey, createCipheriv, hkdfSync, randomBytes, sign as signData } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
-export const VERSION = '1.0.0';
+export const VERSION = '2.0.0';
 const SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const MAX_TOKENS = 2000;
@@ -141,8 +145,9 @@ async function deleteDocs(cx, docs) {
 
 /* ---------- Quem recebe ---------- */
 async function allTokens(cx) {
+  // cada documento guarda a inscrição do aparelho em "token": um JSON {e: endereço do serviço de push, p: chave p256dh, a: segredo auth}
   const docs = await query(cx, 'pushTokens', [], MAX_TOKENS);
-  return docs.filter(d => typeof d.data.token === 'string' && d.data.token.length >= 50 && d.data.token.length <= 600);
+  return docs.filter(d => typeof d.data.token === 'string' && d.data.token.length >= 50 && d.data.token.length <= 1200);
 }
 async function dbvLeaderEmails(cx) {
   const [adms, leaders] = await Promise.all([query(cx, 'adms', [], 100), query(cx, 'leaders', [], 500)]);
@@ -157,19 +162,69 @@ async function audience(cx, who) {
   return tokens.filter(t => t.data.email && emails.has(String(t.data.email).toLowerCase()));   // o e-mail do aparelho é gravado pelas regras: só vale se for da própria pessoa
 }
 
-/* ---------- FCM: envio ---------- */
+/* ---------- Web Push: criptografia (RFC 8291) e assinatura VAPID (RFC 8292) ---------- */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
+const pushHostOk = host => PUSH_HOSTS.some(r => r.test(host));   // só os serviços de push dos navegadores: ninguém faz o envio apontar para outro lugar
+
+/* Chave privada VAPID (43 caracteres) -> chave para assinar + chave pública de 65 bytes */
+export function readVapid(env) {
+  const raw = String(env.VAPID_PRIVATE_KEY || '').trim();
+  if (!raw) throw new Fail('sem-vapid', 'O segredo VAPID_PRIVATE_KEY ainda não foi criado.', true);
+  const d = Buffer.from(raw, 'base64url');
+  if (d.length !== 32 || d.toString('base64url') !== raw.replace(/=+$/, '')) throw new Fail('vapid-invalida', 'O segredo VAPID_PRIVATE_KEY precisa ser a chave PRIVADA com 43 caracteres (a que a página de geração mostra como PRIVADA).', true);
+  try {
+    const ecdh = createECDH('prime256v1'); ecdh.setPrivateKey(d);
+    const pub = ecdh.getPublicKey();
+    const key = createPrivateKey({ key: { kty: 'EC', crv: 'P-256', d: raw, x: b64u.from(pub.subarray(1, 33)), y: b64u.from(pub.subarray(33, 65)) }, format: 'jwk' });
+    return { key, pub: b64u.from(pub), subject: String(env.VAPID_SUBJECT || 'https://iasdmansour.github.io/') };
+  } catch (e) { throw new Fail('vapid-invalida', 'O segredo VAPID_PRIVATE_KEY não é uma chave VAPID válida.', true); }
+}
+function vapidAuth(cx, audience) {
+  cx.vapidCache = cx.vapidCache || {};
+  const c = cx.vapidCache[audience];
+  if (c && c.exp - 3600 > cx.now() / 1000) return c.header;
+  const exp = Math.floor(cx.now() / 1000) + 12 * 3600;            // o limite dos serviços é 24 h
+  const head = b64u.from(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), claims = b64u.from(enc.encode(JSON.stringify({ aud: audience, exp, sub: cx.vapid.subject })));
+  const sig = signData('sha256', Buffer.from(head + '.' + claims), { key: cx.vapid.key, dsaEncoding: 'ieee-p1363' });
+  const header = 'vapid t=' + head + '.' + claims + '.' + b64u.from(sig) + ', k=' + cx.vapid.pub;
+  cx.vapidCache[audience] = { exp, header };
+  return header;
+}
+/* Criptografa o aviso para um aparelho (aes128gcm). "fixed" só existe para os testes com os valores de exemplo do RFC 8291. */
+export function encryptPayload(sub, plaintext, fixed) {
+  const ua = Buffer.from(sub.p, 'base64url'), auth = Buffer.from(sub.a, 'base64url');
+  if (ua.length !== 65 || ua[0] !== 4 || auth.length !== 16) throw new Error('chaves do aparelho inválidas');
+  const text = Buffer.from(plaintext, 'utf8');
+  if (text.length > 4000) throw new Error('aviso grande demais');
+  const as = createECDH('prime256v1');
+  if (fixed && fixed.asPrivate) as.setPrivateKey(Buffer.from(fixed.asPrivate, 'base64url')); else as.generateKeys();
+  const asPub = as.getPublicKey();
+  const ikm = Buffer.from(hkdfSync('sha256', as.computeSecret(ua), auth, Buffer.concat([Buffer.from('WebPush: info\0'), ua, asPub]), 32));
+  const salt = fixed && fixed.salt ? Buffer.from(fixed.salt, 'base64url') : randomBytes(16);
+  const cek = Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const cipher = createCipheriv('aes-128-gcm', cek, nonce);
+  const body = Buffer.concat([cipher.update(Buffer.concat([text, Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]);   // 0x02 = último (e único) bloco
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([asPub.length]), asPub, body]);
+}
+
+/* ---------- Envio ---------- */
 async function sendOne(cx, token, data, ttl) {
-  const message = { token, data, webpush: { headers: { TTL: String(ttl || 86400), Urgency: 'high' } } };
+  let sub, url;
+  try { sub = JSON.parse(token); url = new URL(sub.e); } catch (e) { return 'dead'; }                 // registro antigo (do Firebase) ou estragado
+  if (typeof sub.p !== 'string' || typeof sub.a !== 'string' || url.protocol !== 'https:' || !pushHostOk(url.hostname)) return 'dead';
+  let body; try { body = encryptPayload(sub, JSON.stringify(data)); } catch (e) { return 'dead'; }
   for (let attempt = 0; attempt < 3; attempt++) {
-    const tk = await accessToken(cx);
-    const res = await fetch('https://fcm.googleapis.com/v1/projects/' + cx.project + '/messages:send', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
-    if (res.ok) return 'ok';
-    let e = {}; try { e = (await res.json()).error || {}; } catch (x) { /* sem corpo */ }
-    const st = e.status || '', msg = e.message || '';
-    if (res.status === 404 || st === 'NOT_FOUND' || st === 'UNREGISTERED') return 'dead';                                  // aparelho que desinstalou ou limpou o app
-    if (res.status === 400 && /registration token|not a valid FCM/i.test(msg)) return 'dead';
-    if (res.status === 401 || res.status === 403) throw new Fail('fcm-' + res.status, 'O Firebase recusou o envio (' + res.status + '). Confira se a "Firebase Cloud Messaging API" está ativada e se a chave é deste projeto. ' + msg, true);
-    if (res.status === 429 || res.status >= 500) { await cx.sleep(700 * (attempt + 1)); continue; }
+    let res;
+    try {
+      res = await fetch(sub.e, { method: 'POST', body, headers: { Authorization: vapidAuth(cx, url.origin), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(ttl || 86400), Urgency: 'high' } });
+    } catch (e) { await cx.sleep(700 * (attempt + 1)); continue; }                                      // sem rede até esse serviço: tenta de novo
+    if (res.status >= 200 && res.status < 300) return 'ok';
+    if (res.status === 404 || res.status === 410) return 'dead';                                         // aparelho que desinstalou, limpou o app ou tirou a permissão
+    let txt = ''; try { txt = clean(await res.text(), 120); } catch (e) { /* sem corpo */ }
+    cx.lastFail = res.status + ' ' + url.hostname + (txt ? ' (' + txt + ')' : '');
+    if (res.status === 429 || res.status >= 500) { await cx.sleep(Math.min(5000, (Number(res.headers.get('retry-after')) || 0) * 1000 || 700 * (attempt + 1))); continue; }
     return 'failed';
   }
   return 'failed';
@@ -192,7 +247,7 @@ async function sendTo(cx, tokens, d) {
   };
   await Promise.all(Array.from({ length: Math.min(8, tokens.length) }, lane));
   if (stop) throw stop;
-  if (tokens.length && !out.sent && out.failed) throw new Fail('fcm-todos-falharam', 'Nenhum aparelho recebeu. Tentamos de novo no próximo ciclo.');
+  if (tokens.length && !out.sent && out.failed) throw new Fail('push-todos-falharam', 'Nenhum aparelho recebeu. Último erro: ' + (cx.lastFail || 'sem resposta') + '. Se for 401 ou 403, o vapidKey do firebase-config.js não é a chave pública do par do VAPID_PRIVATE_KEY. Tentamos de novo no próximo ciclo.');
   return out;
 }
 
@@ -301,6 +356,7 @@ export async function run(env, opts) {
   const cx = { env, now: opts.now || Date.now, sleep: opts.sleep || realSleep, tz: env.TIMEZONE || 'America/Sao_Paulo', log: m => result.log.push(m), token: null };
   try {
     cx.sa = readServiceAccount(env);
+    cx.vapid = readVapid(env);
     cx.project = env.FIREBASE_PROJECT_ID || cx.sa.project_id;
     if (!cx.project) throw new Fail('sem-projeto', 'Não achei o id do projeto Firebase.', true);
   } catch (e) { result.fatal = e.detail || e.code; return result; }
@@ -319,9 +375,14 @@ export async function run(env, opts) {
 
 async function main() {
   if (!String(process.env.SERVICE_ACCOUNT_JSON || '').trim()) {
-    console.log('::warning title=Avisos desligados::O segredo SERVICE_ACCOUNT_JSON ainda não foi criado (LEIA-ME, passo 8). Nada foi enviado.');
+    console.log('::warning title=Avisos desligados::O segredo SERVICE_ACCOUNT_JSON ainda não foi criado (LEIA-ME). Nada foi enviado.');
     return;
   }
+  if (!String(process.env.VAPID_PRIVATE_KEY || '').trim()) {
+    console.log('::warning title=Avisos desligados::O segredo VAPID_PRIVATE_KEY ainda não foi criado (LEIA-ME). Nada foi enviado.');
+    return;
+  }
+  try { console.log('chave pública VAPID (precisa ser igual ao vapidKey do firebase-config.js): ' + readVapid(process.env).pub); } catch (e) { /* o erro sai logo abaixo */ }
   const r = await run(process.env);
   r.log.forEach(l => console.log(l));
   r.errors.forEach(e => console.log('::warning title=Aviso não enviado::' + e));

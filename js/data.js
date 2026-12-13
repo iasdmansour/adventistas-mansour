@@ -61,14 +61,14 @@
       { y: '1895', t: 'Missionário pioneiro', d: 'Em fevereiro, o pastor Frank Westphal chega ao Brasil para organizar as comunidades adventistas.' },
       { y: '1896', t: 'Primeira igreja e primeira escola', d: 'Nasce a primeira igreja adventista do país, em Gaspar (SC), e abre a primeira escola, em Curitiba (PR).' },
       { y: '1950', t: 'Chegam os Desbravadores', d: 'O clube para meninos e meninas de 10 a 15 anos começa sua história no Brasil.' },
-      { y: 'Hoje', t: 'Missão Mineira Oeste', d: 'A Missão Mineira Oeste reúne igrejas do oeste de Minas, com atuação em Uberlândia e Nova Serrana. A igreja do Mansour faz parte dela, dentro da União Sudeste Brasileira.' }
+      { y: 'Hoje', t: 'Uma igreja crescente', d: 'A Igreja Adventista atua em todo o Brasil com educação, saúde, comunicação, ações sociais e milhares de membros envolvidos na missão de compartilhar esperança e preparar pessoas para a volta de Jesus.' }
     ],
     levels: [
       { t: 'Associação Geral', d: 'Sede mundial da Igreja' },
-      { t: 'Divisão Sul-Americana', d: 'Coordena a obra na América do Sul' },
-      { t: 'União Sudeste Brasileira', d: 'Rio de Janeiro, Minas Gerais e Espírito Santo' },
-      { t: 'Missão Mineira Oeste', d: 'Igrejas de Uberlândia e região' },
-      { t: 'Igreja do Mansour', d: 'Uberlândia, MG' }
+      { t: 'Divisão', d: 'Divisão Sul-Americana' },
+      { t: 'União', d: 'União Sudeste Brasileira' },
+      { t: 'Associação ou Missão', d: 'Missão Mineira Oeste' },
+      { t: 'Igreja Local', d: 'Adventistas Mansour' }
     ],
     symbols: [
       { id: 'cross', t: 'A cruz', d: 'Fica no centro e lembra o sacrifício de Cristo, o coração do evangelho.' },

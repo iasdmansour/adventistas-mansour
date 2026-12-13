@@ -17,7 +17,7 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Eventos", "url": "./#eventos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Agenda", "url": "./#eventos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Dízimos e ofertas", "url": "./#dizimos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Desbravadores", "url": "./#desbravadores", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]

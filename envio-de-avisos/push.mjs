@@ -8,7 +8,8 @@
  *   1. Fila "outbox": avisos e eventos novos criados pelo ADM IAM / Comunicador. Envia a todos e grava no histórico.
  *   2. Lembretes de eventos (24 h e 1 h antes).
  *   3. Pedidos novos dos Desbravadores: avisa a liderança (sem o nome da criança no texto).
- *   4. Uma vez por dia: apaga dados antigos (pedidos, presenças, avisos, aparelhos sem uso).
+ *   4. O histórico de avisos guarda só os 5 últimos (o sexto apaga o mais antigo).
+ *   5. Uma vez por dia: apaga dados antigos (pedidos, presenças, aparelhos sem uso).
  *
  * Variáveis (o workflow já passa estas):
  *   SERVICE_ACCOUNT_JSON   (SEGREDO) conteúdo do arquivo da conta de serviço do Firebase
@@ -127,10 +128,10 @@ async function addDoc(cx, collection, data) {
   const res = await fsCall(cx, '/' + collection, { method: 'POST', body: JSON.stringify({ fields: fsFields(data) }) });
   if (!res.ok) throw await fsFail(res, 'add');
 }
-async function query(cx, collection, filters, limit, orderBy) {
+async function query(cx, collection, filters, limit, orderBy, desc) {
   const sq = { from: [{ collectionId: collection }], limit: limit || 50 };
   if (filters.length) sq.where = filters.length === 1 ? { fieldFilter: filters[0] } : { compositeFilter: { op: 'AND', filters: filters.map(f => ({ fieldFilter: f })) } };
-  if (orderBy) sq.orderBy = [{ field: { fieldPath: orderBy }, direction: 'ASCENDING' }];
+  if (orderBy) sq.orderBy = [{ field: { fieldPath: orderBy }, direction: desc ? 'DESCENDING' : 'ASCENDING' }];
   const res = await fsCall(cx, ':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: sq }) });
   if (!res.ok) throw await fsFail(res, 'query');
   return (await res.json()).filter(r => r.document).map(r => docOut(r.document));
@@ -281,6 +282,7 @@ async function outbox(cx) {
       const tag = kind === 'evento' && d.eventId ? 'evento-' + d.eventId : 'aviso-' + o.id;
       const r = await sendTo(cx, await audience(cx, 'all'), { title, body, url: kind === 'evento' ? './#eventos' : './#inicio', kind, tag });
       await addDoc(cx, 'notices', Object.assign({ kind, title, body, ts: new Date(cx.now()) }, d.eventId ? { eventId: String(d.eventId) } : {}));
+      cx.noticeAdded = true;
       if (ev && Number.isFinite(ev.data.startMs)) {            // já avisamos agora: se o evento é logo, não repete o lembrete em seguida
         const left = ev.data.startMs - cx.now(), flags = {};
         if (left <= DAY) flags.rem24For = ev.data.startMs;
@@ -340,7 +342,17 @@ async function dbvSweep(cx) {
 }
 
 /* 4. Limpeza diária (03h no horário de Brasília) */
+/* O histórico de avisos guarda só os últimos 5: quando entra o sexto, o mais antigo é apagado do servidor.
+   Só roda quando entrou aviso novo neste ciclo (e uma vez por dia, na limpeza), para gastar poucas leituras do banco. */
+const KEEP_NOTICES = 5;
+async function trimNotices(cx) {
+  if (!cx.noticeAdded && !cx.cleanupRan) return;
+  const all = await query(cx, 'notices', [], 100, 'ts', true);          // do mais novo para o mais antigo
+  const extra = all.slice(KEEP_NOTICES);
+  if (extra.length) { await deleteDocs(cx, extra); cx.log('histórico: ' + extra.length + ' aviso(s) antigo(s) apagado(s), ficam os ' + KEEP_NOTICES + ' últimos'); }
+}
 async function cleanup(cx) {
+  cx.cleanupRan = true;
   const days = Math.max(30, Number(cx.env.REQUEST_RETENTION_DAYS) || 365), now = cx.now();
   const jobs = [['requests', 'created', days * DAY], ['rsvps', 'ts', 365 * DAY], ['notices', 'ts', 90 * DAY], ['pushTokens', 'ts', 120 * DAY], ['outbox', 'created', 2 * DAY]];
   for (const j of jobs) {
@@ -363,6 +375,7 @@ export async function run(env, opts) {
   const at = new Date(cx.now());
   const steps = [['avisos', outbox], ['lembretes', reminders], ['pedidos', dbvSweep]];
   if (opts.cleanup || (at.getUTCHours() === 6 && at.getUTCMinutes() < 30)) steps.push(['limpeza', cleanup]);
+  steps.push(['histórico', trimNotices]);
   for (const s of steps) {
     try { await s[1](cx); }
     catch (e) {

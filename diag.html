@@ -18,14 +18,13 @@
 </head>
 <body>
 <h1>Teste dos avisos</h1>
-<p>Abra esta página no celular, no mesmo endereço do app. Ela só confere o aparelho e tenta registrá-lo para receber avisos.</p>
+<p>Abra esta página no celular, no mesmo endereço do app. Ela só confere o aparelho e tenta registrá-lo para receber avisos. O botão "Limpar tudo e testar" apaga a cópia do app guardada no aparelho (o app baixa de novo) e a inscrição de avisos.</p>
 <div id="lista"></div>
 <div id="fim"></div>
-<button id="again">Testar de novo</button><button id="copy">Copiar resultado</button>
+<button id="again">Testar de novo</button><button id="clean">Limpar tudo e testar</button><button id="copy">Copiar resultado</button>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>
-<script src="vendor/firebase-messaging-compat.js"></script>
 <script src="js/firebase-config.js"></script>
 <script>
 (function () {
@@ -38,6 +37,14 @@
     if (det) d.appendChild(document.createTextNode(det));
     lista.appendChild(d);
   }
+  var bytes = function (b64) { var raw = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); }); };
+  function mesmaChave(sub, key, txt) {
+    try {
+      if (localStorage.getItem('iasd-push-key') === txt) return true;
+      var k = sub.options && sub.options.applicationServerKey; if (!k) return false;
+      var a = new Uint8Array(k); return a.length === key.length && a.every(function (v, i) { return v === key[i]; });
+    } catch (e) { return false; }
+  }
   function erro(e) { return ((e && e.code) ? e.code + ' ' : '') + ((e && e.message) || e); }
 
   async function rodar() {
@@ -45,6 +52,11 @@
     var F = self.IASD_FIREBASE || {}, falhou = [];
     var ua = navigator.userAgent;
     add(null, 'Aparelho', /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Windows/.test(ua) ? 'Windows (computador)' : /Mac/.test(ua) ? 'Mac' : 'outro');
+    try {
+      var st = JSON.parse(localStorage.getItem('iasd-push-status') || 'null');
+      if (!st) add(null, 'Último registro feito pelo app', 'nenhum ainda (o app dessa versão ainda não tentou registrar neste aparelho)');
+      else add(!!st.ok, 'Último registro feito pelo app', (st.ok ? 'OK' : 'FALHOU') + ' (' + st.msg + ') há ' + Math.round((Date.now() - st.at) / 60000) + ' min');
+    } catch (e) { /* ok */ }
     add(!!F.apiKey, 'Chaves do Firebase no site', F.apiKey ? 'ok' : 'o firebase-config.js está vazio');
     add(!!F.vapidKey, 'Chave vapidKey no site', F.vapidKey ? 'presente (' + F.vapidKey.length + ' caracteres)' : 'FALTA no firebase-config.js');
     if (!F.vapidKey) falhou.push('vapidKey');
@@ -56,8 +68,8 @@
       for (var n of nomes) {
         var c = await caches.open(n), ks = await c.keys(), cfgReq = ks.find(function (k) { return k.url.indexOf('firebase-config.js') > -1; }), verReq = ks.find(function (k) { return k.url.indexOf('/version.js') > -1; });
         var cfgTxt = cfgReq ? await (await c.match(cfgReq)).text() : '', verTxt = verReq ? await (await c.match(verReq)).text() : '';
-        var ver = (verTxt.match(/VERSION\s*=\s*'([\d.]+)'/) || [])[1] || '?', temV = /vapidKey\s*:\s*'BE/.test(cfgTxt);
-        add(temV, 'Cópia guardada: ' + n, 'versão do app ' + ver + ' · firebase-config ' + (cfgReq ? (temV ? 'com a vapidKey' : 'SEM a vapidKey (arquivo antigo)') : 'não encontrado'));
+        var ver = (verTxt.match(/VERSION\s*=\s*'([\d.]+)'/) || [])[1] || '?', cv = (cfgTxt.match(/vapidKey\s*:\s*'([\w-]+)'/) || [])[1] || '', temV = !!F.vapidKey && cv === F.vapidKey;
+        add(temV, 'Cópia guardada: ' + n, 'versão do app ' + ver + ' · firebase-config ' + (cfgReq ? (temV ? 'com a mesma vapidKey do site' : 'com vapidKey DIFERENTE da do site (cópia antiga: use "Limpar tudo e testar")') : 'não encontrado'));
         if (!temV) falhou.push('cópia antiga no celular');
       }
       var novo = await esp(fetch('js/version.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }), 8000, 'sem internet');
@@ -82,34 +94,64 @@
     try {
       if (!(firebase.apps || []).length) firebase.initializeApp(F);
       user = await esp(new Promise(function (res) { var off = firebase.auth().onAuthStateChanged(function (u) { off(); res(u); }); }), 7000, 'login não respondeu');
-      add(!!user, 'Login neste aparelho', user ? (user.isAnonymous ? 'membro (anônimo)' : 'líder (' + user.email + ')') : 'ninguém entrou: abra o app e escolha "entrar como membro", depois volte aqui');
-      if (!user) falhou.push('sem login');
+      if (user) add(true, 'Login neste aparelho', user.isAnonymous ? 'membro (anônimo)' : 'líder (' + user.email + ')');
+      else {
+        try {
+          user = (await esp(firebase.auth().signInAnonymously(), 10000, 'o login não respondeu')).user;
+          add(true, 'Login neste aparelho', 'ninguém estava logado; criei agora o login de membro (anônimo)');
+        } catch (e2) {
+          var cod = e2 && e2.code;
+          add(false, 'Login de membro (anônimo)', erro(e2) + ((cod === 'auth/operation-not-allowed' || cod === 'auth/admin-restricted-operation') ? ' => o login ANÔNIMO está DESLIGADO no Firebase: Authentication > Método de login > Anônimo > Ativar' : ''));
+          falhou.push('login anônimo');
+        }
+      }
     } catch (e) { add(false, 'Login neste aparelho', erro(e)); falhou.push('login'); }
 
-    var token = null;
+    var sub = null, tk = null;
     try {
-      if (!reg) throw new Error('sem service worker certo, não dá para pedir o token');
-      add(await firebase.messaging.isSupported(), 'Este navegador recebe avisos', 'sim');
-      token = await firebase.messaging().getToken({ vapidKey: F.vapidKey, serviceWorkerRegistration: reg });
-      add(!!token, 'Token do aparelho (Google FCM)', token ? 'recebido (' + token.length + ' caracteres)' : 'vazio');
-      if (!token) falhou.push('token');
-    } catch (e) { add(false, 'Token do aparelho (Google FCM)', erro(e)); falhou.push('token'); }
+      if (!reg) throw new Error('sem service worker certo, não dá para criar a inscrição');
+      add('PushManager' in window, 'Este navegador recebe avisos (Web Push)', 'PushManager' in window ? 'sim' : 'não: no iPhone, o app precisa estar instalado na tela inicial');
+      if (!('PushManager' in window) || !F.vapidKey) throw new Error('sem suporte ou sem vapidKey');
+      var key = bytes(F.vapidKey);
+      sub = await reg.pushManager.getSubscription();
+      if (sub && !mesmaChave(sub, key, F.vapidKey)) { await sub.unsubscribe().catch(function () {}); sub = null; }
+      var nova = !sub;
+      if (!sub) { sub = await esp(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }), 20000, 'o serviço de push do navegador não respondeu'); try { localStorage.setItem('iasd-push-key', F.vapidKey); } catch (e) { /* ok */ } }
+      var js = sub.toJSON(), ks = js.keys || {};
+      if (!ks.p256dh || !ks.auth) throw new Error('inscrição sem as chaves de criptografia');
+      tk = JSON.stringify({ e: sub.endpoint, p: ks.p256dh, a: ks.auth });
+      add(true, 'Inscrição no serviço de push do navegador', (nova ? 'criada agora' : 'já existia') + ' · serviço: ' + new URL(sub.endpoint).hostname + ' · ' + tk.length + ' caracteres');
+    } catch (e) { add(false, 'Inscrição no serviço de push do navegador', erro(e)); falhou.push('inscrição'); }
 
-    if (token && user) {
+    if (tk && user) {
       try {
-        var h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
-        var d = { token: token, uid: user.uid, ts: firebase.firestore.FieldValue.serverTimestamp() };
+        var h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint)))).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        var d = { token: tk, uid: user.uid, ts: firebase.firestore.FieldValue.serverTimestamp() };
         if (!user.isAnonymous && user.email) d.email = user.email.toLowerCase();
         await esp(firebase.firestore().doc('pushTokens/' + h).set(d), 10000, 'o banco não respondeu');
         add(true, 'Registro no Firestore (pushTokens)', 'gravado: ' + h.slice(0, 10) + '…');
-      } catch (e) { add(false, 'Registro no Firestore (pushTokens)', erro(e)); falhou.push('gravação'); }
+      } catch (e) { add(false, 'Registro no Firestore (pushTokens)', erro(e) + (e && e.code === 'permission-denied' ? ' => publique de novo o firestore.rules do projeto' : '')); falhou.push('gravação'); }
     }
     fim.textContent = falhou.length ? 'Resultado: falta resolver (' + falhou.join(', ') + '). Mande um print desta tela.' : 'Resultado: tudo certo. Este aparelho já deve estar em pushTokens.';
     linhas.push(fim.textContent);
   }
+  async function limpar() {
+    try { var rg = await esp(navigator.serviceWorker.ready, 5000); var sub = await rg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* segue */ }
+    try { for (var k of await caches.keys()) if (k.indexOf('iasd-mansour-') === 0) await caches.delete(k); } catch (e) { /* segue */ }
+    try { var base = new URL('./', location.href).href; for (var r of await navigator.serviceWorker.getRegistrations()) if (r.scope === base) await r.unregister(); } catch (e) { /* segue */ }
+    for (var nome of ['firebase-installations-database', 'firebase-messaging-database']) {
+      await new Promise(function (res) { var rq = indexedDB.deleteDatabase(nome); rq.onsuccess = rq.onerror = rq.onblocked = function () { res(); }; setTimeout(res, 3000); });
+    }
+    try { localStorage.removeItem('iasd-fcm-reg'); localStorage.removeItem('iasd-push-key'); localStorage.removeItem('iasd-push-status'); } catch (e) { /* ok */ }
+  }
   document.getElementById('again').onclick = rodar;
+  document.getElementById('clean').onclick = function () { try { sessionStorage.setItem('diagLimpar', '1'); } catch (e) { /* ok */ } location.reload(); };
   document.getElementById('copy').onclick = function () { var t = linhas.join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { fim.textContent += ' (copiado)'; }, function () { fim.textContent += ' (não consegui copiar; tire um print)'; }); };
-  rodar();
+  (async function () {
+    var l = false; try { l = sessionStorage.getItem('diagLimpar') === '1'; sessionStorage.removeItem('diagLimpar'); } catch (e) { /* ok */ }
+    if (l) { fim.textContent = 'Limpando…'; await limpar(); try { await navigator.serviceWorker.register('sw.js'); } catch (e) { /* o teste mostra o erro */ } }
+    rodar();
+  })();
 })();
 </script>
 </body>

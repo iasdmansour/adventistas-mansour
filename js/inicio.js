@@ -15,7 +15,7 @@
       return '<div class="page home">' +
         '<section class="hero hero-home">' +
         IASD.ui.grade() +
-        '<p class="eyebrow">Paz do Senhor!</p>' +
+        '<p class="eyebrow">BEM-VINDO(A)!</p>' +
         '<h1>' + esc(C.churchName) + ' <span>' + esc(C.neighborhood) + '</span></h1>' +
         '<p class="hero-sub">' + esc(today) + '</p>' +
         (next ? '<div class="hero-chip">' + ic('clock') + '<span>Próximo: <b>' + esc(next.i.title) + '</b>, ' + esc(U.relDay(next.d)) + ' às ' + U.time(next.d) + '</span></div>' : '') +

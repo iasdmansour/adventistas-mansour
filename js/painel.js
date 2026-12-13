@@ -6,8 +6,8 @@
   const DOW = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const STATUS = { nova: 'Nova', contatada: 'Contatada', matriculada: 'Matriculada', descartada: 'Descartada' };
   const TABS = {
-    adm: [['resumo', 'Resumo'], ['usuarios', 'Usuários'], ['eventos', 'Eventos'], ['avisos', 'Avisos'], ['cultos', 'Cultos'], ['solic', 'Solicitações'], ['clube', 'Clube']],
-    comunicador: [['eventos', 'Eventos'], ['avisos', 'Avisos'], ['cultos', 'Cultos']],
+    adm: [['resumo', 'Resumo'], ['usuarios', 'Usuários'], ['eventos', 'Agenda'], ['avisos', 'Avisos'], ['cultos', 'Cultos'], ['solic', 'Solicitações'], ['clube', 'Clube']],
+    comunicador: [['eventos', 'Agenda'], ['avisos', 'Avisos'], ['cultos', 'Cultos']],
     lider_dbv: [['solic', 'Solicitações'], ['clube', 'Clube']]
   };
   let tab = null, rf = 'todas';

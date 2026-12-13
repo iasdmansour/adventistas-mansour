@@ -38,6 +38,8 @@
         K.beliefGroups.map((g, gi) => '<details class="bgroup rv"' + (gi === 0 ? ' open' : '') + '><summary><b>' + esc(g.t) + '</b><span>' + g.items.length + (g.items.length === 1 ? ' crença' : ' crenças') + '</span>' + ic('chev-d') + '</summary><ul>' +
           g.items.map(i => '<li><details class="bitem"><summary><span class="bn">' + i.n + '</span>' + esc(i.t) + '</summary><p>' + esc(i.d) + '</p></details></li>').join('') + '</ul></details>').join('') +
 
+        '<section>' +
+
         '<section id="q-missao" class="blk"><h2 class="sec">Nossa missão</h2><blockquote class="mission rv">' + ic('flame') + '<p>' + esc(K.mission) + '</p></blockquote></section>' +
 
         '<section id="q-mansour" class="blk"><h2 class="sec">A igreja do Mansour</h2>' +

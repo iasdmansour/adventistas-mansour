@@ -210,13 +210,30 @@
   S.myNotifs = () => st.notifs;
   S.unread = () => st.notifs.filter(n => !n.read).length;
   S.markAllRead = () => { prefs.lastRead = st.rawNotifs.reduce((m, n) => (n.ts > m ? n.ts : m), prefs.lastRead); savePrefs(); markRead(); emit(); };
+  /* Acorda o envio na hora: logo depois de gravar o pedido na fila, o app pede ao GitHub para rodar o envio agora, sem esperar
+     o relógio de 5 em 5 minutos. O token do GitHub (só "Actions" deste repositório) fica no Firestore, em config/dispatch, e só ADM IAM e
+     Comunicador conseguem ler. Fica só na memória, nunca no aparelho. Sem o token, ou se der qualquer erro, nada muda: o envio
+     automático pega o pedido no próximo ciclo. */
+  async function wake() {
+    try {
+      if (!st.dispatch) { const d = await db.doc('config/dispatch').get(); st.dispatch = d.exists ? d.data() : {}; }
+      const c = st.dispatch, repo = String(c.repo || ''), wf = String(c.workflow || 'push.yml'), ref = String(c.ref || 'main');
+      if (typeof c.token !== 'string' || c.token.length < 20 || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[\w.-]+\.ya?ml$/.test(wf) || !/^[\w./-]{1,60}$/.test(ref)) return false;
+      const r = await fetch('https://api.github.com/repos/' + repo + '/actions/workflows/' + wf + '/dispatches', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ ref })
+      });
+      if (r.status !== 204) console.warn('envio na hora: o GitHub respondeu', r.status);   // 401 = token vencido ou errado; 403/404 = sem permissão em Actions ou repositório errado
+      if (r.status === 401 || r.status === 403 || r.status === 404) st.dispatch = { off: true };   // para de tentar nesta sessão
+      return r.status === 204;
+    } catch (e) { return false; }
+  }
   /* Pede um aviso a todos. O app grava um "pedido" na fila (as regras só deixam ADM IAM e Comunicador gravarem aqui);
-     o envio automático (GitHub Actions, a cada poucos minutos) manda o push pelo Firebase e grava no histórico. */
+     o envio automático (GitHub Actions) manda o push e grava no histórico: na hora, se o token acima existir; senão, em poucos minutos. */
   S.notify = async n => {
     if (!st.session || !st.session.email) return null;
     const data = { kind: n.kind === 'evento' ? 'evento' : 'aviso', title: String(n.title || '').slice(0, 120), body: String(n.body || '').slice(0, 200), by: st.session.email, created: TS() };
     if (n.eventId) data.eventId = String(n.eventId);
-    try { await db.collection('outbox').doc().set(data); return { ok: true }; }
+    try { await db.collection('outbox').doc().set(data); wake(); return { ok: true }; }   // só depois de gravar: o envio precisa achar o pedido na fila
     catch (e) { console.warn('notify', e); U.toast('Salvei, mas não consegui pedir o aviso agora.', 'warn'); return null; }
   };
 })();

@@ -25,8 +25,8 @@
 
         '<div class="quick rv">' +
         '<a class="q" href="#dizimos"><span class="q-i">' + ic('heart') + '</span><b>Dízimos e ofertas</b></a>' +
-        '<a class="q" href="#eventos"><span class="q-i">' + ic('calendar') + '</span><b>Eventos</b></a>' +
-        '<a class="q" href="#desbravadores"><span class="q-i">' + ic('compass') + '</span><b>Desbravadores</b></a>' +
+        '<a class="q" href="#eventos"><span class="q-i">' + ic('calendar') + '</span><b>Agenda</b></a>' +
+        '<a class="q" href="#desbravadores"><span class="q-i">' + ic('compass') + '</span><b>DBVs</b></a>' +
         '<a class="q" href="' + esc(C.mapsUrl) + '" target="_blank" rel="noopener noreferrer"><span class="q-i">' + ic('pin') + '</span><b>Como chegar</b></a></div>' +
 
         '<section class="card rv"><div class="card-h"><h2>Programação semanal</h2>' + (st.scheduleSample ? '<span class="chip ghost">Exemplo</span>' : '') + '</div>' +

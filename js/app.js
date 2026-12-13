@@ -7,7 +7,7 @@
   const ROUTES = ['inicio', 'eventos', 'dizimos', 'quem-somos', 'desbravadores', 'painel'];
   /* Início fica no meio da barra. O Painel dos líderes mora na barra do topo, para a barra de baixo seguir com 5 abas. */
   const TABS = [
-    { id: 'eventos', label: 'Eventos', short: 'Eventos', icon: 'calendar' },
+    { id: 'eventos', label: 'Agenda', short: 'Agenda', icon: 'calendar' },
     { id: 'dizimos', label: 'Dízimos e ofertas', short: 'Dízimos', icon: 'heart' },
     { id: 'inicio', label: 'Início', short: 'Início', icon: 'home', home: true },
     { id: 'quem-somos', label: 'Quem somos', short: 'Quem somos', icon: 'church' },
